@@ -1,0 +1,33 @@
+GETTING DATA INTO SPLUNK The function of a Forwarder is to send data into splunk. 
+Set up forwarder to send data to clustered indexers.
+Inputs and outputs will read a fileand forward it to the indexer(s) 
+Inputs.conf. :  will monitor a specific file.  Eg /var/logs/messages
+Outputs.conf : will send the fileto a destination…to a forwarder. A forwarder has load balancer, which can beconfigured to send received data to specified indexers. 
+Lets start:
+1.     Setup new server on aws, this will be the forwarder, set inbound rules withnecessary ports, connect instance.
+2.     Switchuser, to root, name user. Ie sudo -I, hotsnamectl set-hostname web_fw “web-fwis our example in this case” && exec bash.
+3.     cd/var/log  => ls =ll>>will list all files in log directory
+4.     [root@web_fwlog]# mkdir weblog => cd weblog
+5.     [root@web_fwweblog]# vi webdata.log “ to create a new file in weblog directory and edit thecontent”. Insert content, esc and save ie “esc wq!”
+6.     [root@web_fwweblog]# vi web.txt  “ to create a newfile in weblog directory and edit the content” Insert content “web log in thiscase” esc and save ie “esc wq!”
+7.     Checkcurrent location: pwd var/log/weblog
+8.     [root@web_fwweblog]#  cd  ~
+9.     [root@web_fw~]# Install “splunkforwarder” script :#!/bin/bashsudo -icd /opt#yum -y installwget net-toolsuseradd splunk wget -Osplunkforwarder-8.2.4-87e2dda940d1-Linux-x86_64.tgz"https://download.splunk.com/products/universalforwarder/releases/8.2.4/linux/splunkforwarder-8.2.4-87e2dda940d1-Linux-x86_64.tgz"tar -xvzfsplunkforwarder-8.2.4-87e2dda940d1-Linux-x86_64.tgz -C /optchown -Rsplunk:splunk /opt/splunkforwardersu - splunkcd/opt/splunkforwarder/bin//opt/splunkforwarder/bin/splunkstart --accept-license --answer-yes --no-prompt --seed-passwd welcome90exit     #this is needed so you can leave splunkand run the next command as root#/opt/splunkforwarder/bin/splunkenable boot-start -user splunk  #use-user and not --user#su - splunk                   #become splunk#ls -laR/opt/splunkforwarder/var/opt/splunkforwarder/bin/splunkstatus
+10.  [splunk@web_fw~]$ cd /opt/splunkforwarder/
+11.  [splunk@web_fwsplunkforwarder]$ cat /var/log/weblog/web.txt “to view web.txt content”. 
+12.  [splunk@web_fw~]$ ls -laR /var/log/weblog/var/log/weblog/: You will find “webdata.log” and“web.txt” that we created earlier
+13.  [splunk@web_fw~]$ cd /opt/splunkforwarder/etc
+14.  [splunk@web_fw  etc]$ ls: You will find different files,select “system”
+15.  [splunk@web_fw  etc]$ cd system/ ll  =>> will list differentfiles…bin;default;local; etc
+16.  [splunk@web_fwsystem]$  cd local  ll=>> will list server.conf and otherhidden files
+17.  [splunk@web_fw  local]$ pwd =>>/opt/splunkforwarder/etc/system/localAt this point, youwant to configure the indexer to be able to “listen” or receive data. Go to the GUI of eachof the indexers to enable port 9997.(in most cases, it will be done from thebackend on the job), >> settings>> forwarding and receiving>> “receiving data”—configure receiving “ set splunk instance to receivedata from forwarders>>>insert receiving port 9997 >> save. Identifythe private IP address of the indexers that the data is being sent to. 
+18.  Configure outputs.conf file  : to tell indexers where to send the receiveddata to. Go to $splunk_home/etc/system/local on the forwarder.
+19.  Pwd>> /opt/splunkforwarder/etc/system/local
+20.  [splunk@web_fw  local]$ vi outputs.conf >>>insertthe script below:[tcpout]defaultGroup =indexer_clusteruseACK = true[tcpout:indexer_cluster]server =172.31.28.223:9997,172.31.39.185:9997,172.31.13.169:9997please note thatthe IP to be used here are the private IP of the indexers gottel from theserver(aws in this case). The default group name and tcoutput name should bethe same..
+21.  Restartserver
+22.  [splunk@web_fw  local]$/opt/splunkforwarder/bin/splunkrestart
+23.  Checkstatus on GUI of the search head. >> index=_internal |stats count byhost.  There will be a list of indexers,search_head and web_fw. This confirms the indexers are communicating.
+24.  Configure inputs.conf file  : To monitor files. In this case, we createddirectory weblog and created files webdata.log and web.txt inside thedirectory. we also created two indexes: firewall and sec_ops. If the index toforward data to is not specified, data will be sent to the default index whichis “main”
+25.    Vi inputs.conf on the web forwarder server, Insertthe script below in the :[monitor:///var/log/weblog/web.txt]index = firewallsourcetype = webignoreOlderThan =  [monitor:///var/log/weblog/webdata.log]index = sec_opssourcetype = ignoreOlderThan = save and quit ie esc :wq! From the search head, “index=”sec_ops”                                          
+Index= ”firewall” You will see all the data the indexerreceives.  
+Note: index firewall andsec_ops were previously created. 
